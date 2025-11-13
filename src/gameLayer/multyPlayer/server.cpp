@@ -753,9 +753,9 @@ void removeCidFromServerSettings(std::uint64_t cid)
 
 void onPacketDestroyForChunkSending(ENetPacket *packet)
 {
-	unsigned int userData = (unsigned int)packet->userData;
+	unsigned int userData = (uintptr_t)packet->userData;
 	
-	Packet p = {};
+	Packet p = Packet{};
 	size_t dataSize = 0;
 	parsePacket(*packet, p, dataSize);
 

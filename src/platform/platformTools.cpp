@@ -123,6 +123,7 @@ void assertFuncInternal(
 
 #include <cassert>
 #include <iostream>
+#include <signal.h>
 
 void assertFuncProduction(
 	const char *expression,

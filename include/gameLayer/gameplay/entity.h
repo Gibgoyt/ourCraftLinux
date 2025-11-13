@@ -740,6 +740,14 @@ struct ServerEntity
 	glm::ivec2 lastChunkPositionWhenAnUpdateWasSent = {};
 };
 
+// Forward declarations needed by template code
+int getRandomNumber(std::minstd_rand &rng, int min, int max);
+float getRandomNumberFloat(std::minstd_rand &rng, float min, float max);
+float getRandomNumberFloat(int x, int y, int z, float a, float b);
+bool getRandomChance(std::minstd_rand &rng, float chance);
+glm::vec2 getRandomUnitVector(std::minstd_rand &rng);
+std::array<glm::ivec2, 9> *getChunkNeighboursOffsets();
+float computeRestantTimer(std::uint64_t older, std::uint64_t newer);
 
 template <class T, class BASE_CLIENT>
 struct ClientEntity

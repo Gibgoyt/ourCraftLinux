@@ -2,6 +2,7 @@
 #include <iostream>
 #include <chunkSystem.h>
 #include <gameplay/physics.h>
+#include <type_traits>
 
 #include <platformTools.h>
 #include <repeat.h>
@@ -9,6 +10,17 @@
 #include <algorithm>
 #include <multyPlayer/doHittingThings.h>
 #include <gameplay/lootTables.h>
+
+// Helper function to safely get collider offset if available
+template<typename T>
+auto getColliderOffsetIfAvailable(const T& entity) -> std::enable_if_t<hasGetColliderOffset<T>, glm::vec3> {
+    return entity.getColliderOffset();
+}
+
+template<typename T>
+auto getColliderOffsetIfAvailable(const T& entity) -> std::enable_if_t<!hasGetColliderOffset<T>, glm::vec3> {
+    return glm::vec3(0.0f);
+}
 
 template<class T>
 void genericCheckEntitiesForCollisions(T &container, std::vector<ColidableEntry> &ret, glm::dvec3 position,
@@ -1553,7 +1565,7 @@ std::uint64_t callGenericCheckEntitiesForCollisionWithBlock(std::integer_sequenc
 			{
 
 				glm::dvec3 positionPlayer = e.second->getPosition();
-				if constexpr (hasGetColliderOffset<decltype(e.second->entity)>) { positionPlayer += e.second->entityBuffered.getColliderOffset(); }
+				positionPlayer += glm::dvec3(getColliderOffsetIfAvailable(e.second->entity));
 
 
 				auto rez = boxColideBlock(positionPlayer, e.second->entity.getColliderSize(), position);
@@ -1722,14 +1734,16 @@ bool genericHitEntityByPlayer(T &container, std::uint64_t eid, glm::vec3 dir,
 		//players
 		if constexpr (std::is_pointer_v<decltype(found->second)>)
 		{
-			doHittingThings(*found->second, dir, playerPosition, weapon.getWeaponStats(), wasKilled, rng,
+			auto weaponStats = weapon.getWeaponStats();
+			doHittingThings(*found->second, dir, playerPosition, weaponStats, wasKilled, rng,
 				eid, hitCorectness, critChanceBonus);
 
 			lootTable = nullptr;
 		}
 		else
 		{
-			doHittingThings(found->second, dir, playerPosition, weapon.getWeaponStats(), wasKilled, rng,
+			auto weaponStats = weapon.getWeaponStats();
+			doHittingThings(found->second, dir, playerPosition, weaponStats, wasKilled, rng,
 				eid, hitCorectness, critChanceBonus);
 
 			lootTable = &found->second.getLootTable();

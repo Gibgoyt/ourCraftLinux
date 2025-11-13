@@ -116,8 +116,22 @@ if(MSVC) # If using the VS compiler...
 endif()
 
 if(WIN32)
-	target_compile_definitions("${CMAKE_PROJECT_NAME}" PUBLIC _WIN32) 
-  
+	target_compile_definitions("${CMAKE_PROJECT_NAME}" PUBLIC _WIN32)
+elseif(UNIX AND NOT APPLE)
+	# Linux-specific configuration
+	target_compile_definitions("${CMAKE_PROJECT_NAME}" PUBLIC _LINUX)
+
+	# Find required Linux packages
+	find_package(OpenGL REQUIRED)
+	find_package(Threads REQUIRED)
+
+	# Link Linux-specific libraries
+	target_link_libraries("${CMAKE_PROJECT_NAME}" PRIVATE ${OPENGL_LIBRARIES})
+	target_link_libraries("${CMAKE_PROJECT_NAME}" PRIVATE Threads::Threads)
+	target_link_libraries("${CMAKE_PROJECT_NAME}" PRIVATE dl)
+
+	# Audio backends for Linux (ALSA/PulseAudio)
+	target_link_libraries("${CMAKE_PROJECT_NAME}" PRIVATE asound)
 endif()
 
 target_include_directories("${CMAKE_PROJECT_NAME}" PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/shared/")

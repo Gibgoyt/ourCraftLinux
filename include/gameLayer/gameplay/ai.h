@@ -5,7 +5,7 @@
 #include <glm/gtx/rotate_vector.hpp>
 #include <gameplay/entity.h>
 #include <chunk.h>
-#include <gameplay/player.h>	
+#include <gameplay/player.h>
 #include <array>
 
 

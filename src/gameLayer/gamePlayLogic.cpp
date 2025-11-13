@@ -17,6 +17,11 @@
 #include <imgui.h>
 #endif
 #include <iostream>
+#include <climits>   // For INT_MAX on Linux
+#ifdef _WIN32
+#include <Windows.h>
+#include <commdlg.h>
+#endif
 #include "multyPlayer/undoQueue.h"
 #include <lightSystem.h>
 #include <structure.h>
@@ -182,6 +187,7 @@ void loadCurrentSkin()
 
 }
 
+#ifdef _WIN32
 bool ShowOpenFileDialog(HWND hwnd, char *filePath, DWORD filePathSize, const char *initialDir,
 	const char *filter)
 {
@@ -205,6 +211,15 @@ bool ShowOpenFileDialog(HWND hwnd, char *filePath, DWORD filePathSize, const cha
 	// Show the file open dialog
 	return GetOpenFileNameA(&ofn);
 }
+#else
+// Linux stub - file dialog not implemented
+bool ShowOpenFileDialog(void* hwnd, char *filePath, unsigned long filePathSize, const char *initialDir,
+	const char *filter)
+{
+	// For now, just return false - could implement with GTK+ or similar later
+	return false;
+}
+#endif
 
 bool initGameplay(ProgramData &programData, const char *c) //GAME STUFF!
 {
@@ -267,7 +282,7 @@ void dealDamageToLocalPlayer(int damage)
 {
 	if (damage < 0) { return; }
 	if (damage == 0) { AudioEngine::playHurtSound(); return; }
-	damage = std::min(damage, MAXSHORT - 10);
+	damage = std::min(damage, SHRT_MAX - 10);
 
 	auto &p = gameData.entityManager.localPlayer;
 

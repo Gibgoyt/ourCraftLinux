@@ -944,7 +944,7 @@ void enetServerFunction(std::string path)
 	StructuresManager structuresManager;
 	BiomesManager biomesManager;
 	WorldSaver worldSaver;
-	serverProfiler = {};
+	serverProfiler = Profiler{};
 
 	worldSaver.savePath = RESOURCES_PATH "worlds/"; //"saves/";
 	worldSaver.savePath += path + "/world";

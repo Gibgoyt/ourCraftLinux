@@ -34,31 +34,25 @@ struct BattleUI
 
 	float timer = 0;
 
-	union
+	static constexpr int MAX_POSITIONS = 6;
+
+	struct SpearData
 	{
-
-		struct 
+		struct Ball
 		{
-			struct Ball
-			{
-				glm::vec2 position = {};
-				glm::vec2 velocity = {};
-				char specialBall = 0;
-				float dieTimer = 0;
-				bool passedCenter = 0;
-			};
+			glm::vec2 position = {};
+			glm::vec2 velocity = {};
+			char specialBall = 0;
+			float dieTimer = 0;
+			bool passedCenter = 0;
+		};
 
-			static constexpr int MAX_POSITIONS = 6;
-			Ball balls[MAX_POSITIONS];
-			int currentBallsCount = 0;
+		Ball balls[MAX_POSITIONS];
+		int currentBallsCount = 0;
 
-			int comboCount = 0;
-			int comboSeed = 0;
-		}spearData = {};
-
-
-
-	};
+		int comboCount = 0;
+		int comboSeed = 0;
+	} spearData = {};
 
 
 
