@@ -1,45 +1,79 @@
 #include "rendering/shader.h"
 #include <iostream>
 #include <fstream>
+#include <filesystem>
+#include <cstdlib>
+
+// Helper function to check OpenGL errors
+void checkGLError(const char* operation) {
+	GLenum error = glGetError();
+	if (error != GL_NO_ERROR) {
+		std::cout << "OpenGL Error after " << operation << ": " << error << " (0x" << std::hex << error << ")\n";
+	}
+}
 
 GLint createShaderFromData(const char* data, GLenum shaderType)
 {
+	const char* shaderTypeName = (shaderType == GL_VERTEX_SHADER) ? "VERTEX" :
+								 (shaderType == GL_FRAGMENT_SHADER) ? "FRAGMENT" :
+								 (shaderType == GL_GEOMETRY_SHADER) ? "GEOMETRY" : "UNKNOWN";
+
+	std::cout << "Compiling " << shaderTypeName << " shader...\n";
+
 	GLuint shaderId = glCreateShader(shaderType);
+	checkGLError("glCreateShader");
+
+	if (shaderId == 0) {
+		std::cout << "Failed to create shader object for type " << shaderTypeName << "\n";
+		return 0;
+	}
+
 	glShaderSource(shaderId, 1, &data, nullptr);
+	checkGLError("glShaderSource");
+
 	glCompileShader(shaderId);
+	checkGLError("glCompileShader");
 
 	GLint rezult = 0;
 	glGetShaderiv(shaderId, GL_COMPILE_STATUS, &rezult);
 
 	if (!rezult)
 	{
+		std::cout << "SHADER COMPILATION FAILED for " << shaderTypeName << " shader\n";
 		char* message = 0;
 		int   l = 0;
 
 		glGetShaderiv(shaderId, GL_INFO_LOG_LENGTH, &l);
 
-		if (l)
+		if (l > 1)
 		{
 			message = new char[l];
 
 			glGetShaderInfoLog(shaderId, l, &l, message);
 
-			message[l - 1] = 0;
+			if (l > 0) message[l - 1] = 0;
 
-			std::cout << data << ":\n" << message << "\n";
+			std::cout << "=== SHADER SOURCE ===\n" << data << "\n";
+			std::cout << "=== ERROR MESSAGE ===\n" << message << "\n";
+			std::cout << "=== END ERROR ===\n";
 
 			delete[] message;
 
 		}
 		else
 		{
-			std::cout << data << ":\n" << "unknown error" << "\n";
+			std::cout << "=== SHADER SOURCE ===\n" << data << "\n";
+			std::cout << "=== ERROR MESSAGE ===\nUnknown compilation error (no info log)\n";
+			std::cout << "=== END ERROR ===\n";
 		}
 
 		glDeleteShader(shaderId);
-
 		shaderId = 0;
 		return shaderId;
+	}
+	else
+	{
+		std::cout << shaderTypeName << " shader compiled successfully\n";
 	}
 
 	return shaderId;
@@ -53,7 +87,14 @@ GLint createShaderFromFile(const char* source, GLenum shaderType, const char *ex
 
 	if (!file.is_open())
 	{
-		std::cout << "Error openning file: " << source << "\n";
+		std::cout << "Error opening file: " << source << "\n";
+		std::cout << "  Current working directory: " << std::filesystem::current_path() << "\n";
+		std::cout << "  File exists: " << (std::filesystem::exists(source) ? "YES" : "NO") << "\n";
+		if (std::filesystem::exists(source)) {
+			std::cout << "  File size: " << std::filesystem::file_size(source) << " bytes\n";
+			std::cout << "  File permissions: " << std::oct << static_cast<unsigned int>(std::filesystem::status(source).permissions()) << std::dec << "\n";
+		}
+		std::cout << "  Absolute path: " << std::filesystem::absolute(source) << "\n";
 		return 0;
 	}
 
@@ -108,25 +149,37 @@ GLint createShaderFromFile(const char* source, GLenum shaderType, const char *ex
 
 bool Shader::loadShaderProgramFromFile(const char* vertexShader, const char* fragmentShader)
 {
+	std::cout << "\n=== LOADING SHADER PROGRAM ===\n";
+	std::cout << "Vertex shader: " << vertexShader << "\n";
+	std::cout << "Fragment shader: " << fragmentShader << "\n";
 
 	auto vertexId = createShaderFromFile(vertexShader, GL_VERTEX_SHADER);
 
-	if (vertexId == 0) { return 0; }
+	if (vertexId == 0) {
+		std::cout << "Failed to load vertex shader: " << vertexShader << "\n";
+		return 0;
+	}
 
 	auto fragmentId = createShaderFromFile(fragmentShader, GL_FRAGMENT_SHADER);
 
 	if (fragmentId == 0)
 	{
+		std::cout << "Failed to load fragment shader: " << fragmentShader << "\n";
 		glDeleteShader(vertexId);
 		return 0;
 	}
 
 	id = glCreateProgram();
+	checkGLError("glCreateProgram");
 
 	glAttachShader(id, vertexId);
+	checkGLError("glAttachShader vertex");
 	glAttachShader(id, fragmentId);
+	checkGLError("glAttachShader fragment");
 
+	std::cout << "Linking shader program...\n";
 	glLinkProgram(id);
+	checkGLError("glLinkProgram");
 
 	glDeleteShader(vertexId);
 	glDeleteShader(fragmentId);
@@ -136,26 +189,52 @@ bool Shader::loadShaderProgramFromFile(const char* vertexShader, const char* fra
 
 	if (info != GL_TRUE)
 	{
+		std::cout << "SHADER PROGRAM LINK FAILED\n";
 		char* message = 0;
 		int   l = 0;
 
 		glGetProgramiv(id, GL_INFO_LOG_LENGTH, &l);
 
-		message = new char[l];
-
-		glGetProgramInfoLog(id, l, &l, message);
-
-		std::cout << "Link error: " << message << "\n";
-
-		delete[] message;
+		if (l > 1) {
+			message = new char[l];
+			glGetProgramInfoLog(id, l, &l, message);
+			if (l > 0) message[l - 1] = 0;
+			std::cout << "=== LINK ERROR MESSAGE ===\n" << message << "\n=== END LINK ERROR ===\n";
+			delete[] message;
+		} else {
+			std::cout << "No link error message available\n";
+		}
 
 		glDeleteProgram(id);
 		id = 0;
 		return 0;
 	}
 
-	glValidateProgram(id);
+	std::cout << "Shader program linked successfully\n";
 
+	glValidateProgram(id);
+	checkGLError("glValidateProgram");
+
+	// Check validation status
+	GLint validationStatus = 0;
+	glGetProgramiv(id, GL_VALIDATE_STATUS, &validationStatus);
+	if (validationStatus != GL_TRUE) {
+		std::cout << "WARNING: Shader program validation failed\n";
+		char* message = 0;
+		int l = 0;
+		glGetProgramiv(id, GL_INFO_LOG_LENGTH, &l);
+		if (l > 1) {
+			message = new char[l];
+			glGetProgramInfoLog(id, l, &l, message);
+			if (l > 0) message[l - 1] = 0;
+			std::cout << "=== VALIDATION WARNING ===\n" << message << "\n=== END VALIDATION ===\n";
+			delete[] message;
+		}
+	} else {
+		std::cout << "Shader program validation passed\n";
+	}
+
+	std::cout << "=== SHADER PROGRAM LOADED SUCCESSFULLY ===\n\n";
 	return true;
 }
 
@@ -312,10 +391,15 @@ GLint getUniformSubroutine(GLuint id, GLenum shaderType, const char* name)
 
 GLint getUniform(GLuint id, const char* name)
 {
+	if (id == 0) {
+		std::cout << "uniform error " << name << " - invalid shader program (id=0)\n";
+		return -1;
+	}
+
 	GLint uniform = glGetUniformLocation(id, name);
 	if (uniform == -1)
 	{
-		std::cout << "uniform error " << name << "\n";
+		std::cout << "uniform error " << name << " - not found in program " << id << "\n";
 	}
 	return uniform;
 };
@@ -342,10 +426,15 @@ GLuint getUniformSubroutineIndex(GLuint id, GLenum shaderType, const char* name)
 
 GLuint getStorageBlockIndex(GLuint id, const char* name)
 {
+	if (id == 0) {
+		std::cout << "storage block index error " << name << " - invalid shader program (id=0)\n";
+		return GL_INVALID_INDEX;
+	}
+
 	GLuint uniform = glGetProgramResourceIndex(id, GL_SHADER_STORAGE_BLOCK, name);
 	if (uniform == GL_INVALID_INDEX)
 	{
-		std::cout << "storage block index error " << name << "\n";
+		std::cout << "storage block index error " << name << " - not found in program " << id << "\n";
 	}
 	return uniform;
 };

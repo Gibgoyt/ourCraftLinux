@@ -24,6 +24,15 @@
 
 #include <imgui-docking/imgui/imgui.h>
 
+// Helper function to check OpenGL errors
+void checkGLErrorRenderer(const char* operation) {
+	GLenum error = glGetError();
+	if (error != GL_NO_ERROR) {
+		std::cout << "OpenGL Error in Renderer after " << operation << ": " << error << " (0x" << std::hex << error << ")\n";
+	}
+}
+
+#define CHECK_GL_ERROR(op) checkGLErrorRenderer(op)
 
 #define GET_UNIFORM(s, n) n = s.getUniform(#n);
 #define GET_UNIFORM2(s, n) s. n = s.shader.getUniform(#n);
@@ -2220,14 +2229,33 @@ void Renderer::recreateBlockGeometryData(ModelsManager &modelsManager)
 
 void Renderer::reloadShaders()
 {
+	std::cout << "\n=== RELOADING ALL SHADERS ===\n";
+	std::cout << "RESOURCES_PATH: " << RESOURCES_PATH << "\n";
 
 	std::string defines = getShadingSettings().formatIntoGLSLcode();
+	std::cout << "Shader defines:\n" << defines << "\n";
 
 	defaultShader.shader.clear();
+	CHECK_GL_ERROR("clear defaultShader");
 
-	defaultShader.shader.loadShaderProgramFromFileAndAddCode(RESOURCES_PATH "shaders/rendering/defaultShader.vert",
+	std::cout << "\n--- LOADING DEFAULT SHADER ---\n";
+	bool defaultShaderLoaded = defaultShader.shader.loadShaderProgramFromFileAndAddCode(RESOURCES_PATH "shaders/rendering/defaultShader.vert",
 		RESOURCES_PATH "shaders/rendering/defaultShader.frag", defines.c_str());
+
+	if (!defaultShaderLoaded) {
+		std::cout << "CRITICAL ERROR: Failed to load defaultShader! This will cause black screen!\n";
+		return;
+	}
+
+	if (defaultShader.shader.id == 0) {
+		std::cout << "CRITICAL ERROR: defaultShader has invalid ID (0)! This will cause black screen!\n";
+		return;
+	}
+
+	std::cout << "Default shader loaded successfully with ID: " << defaultShader.shader.id << "\n";
+
 	defaultShader.shader.bind();
+	CHECK_GL_ERROR("bind defaultShader");
 
 	GET_UNIFORM2(defaultShader, u_viewProjection);
 	GET_UNIFORM2(defaultShader, u_typesCount);
@@ -2284,24 +2312,50 @@ void Renderer::reloadShaders()
 	glBindBufferBase(GL_UNIFORM_BUFFER, 
 		defaultShader.u_shadingSettings, defaultShader.shadingSettingsBuffer);
 
+	std::cout << "\n--- SETTING UP STORAGE BUFFERS ---\n";
+
 	//todo enum for all samplers
 	defaultShader.u_vertexData = getStorageBlockIndex(defaultShader.shader.id, "u_vertexData");
-	glShaderStorageBlockBinding(defaultShader.shader.id, defaultShader.u_vertexData, 1);
+	if (defaultShader.u_vertexData != GL_INVALID_INDEX) {
+		glShaderStorageBlockBinding(defaultShader.shader.id, defaultShader.u_vertexData, 1);
+		CHECK_GL_ERROR("bind u_vertexData storage block");
+		std::cout << "u_vertexData storage block bound successfully\n";
+	} else {
+		std::cout << "WARNING: u_vertexData storage block not found in shader!\n";
+	}
 
 	defaultShader.u_vertexUV = getStorageBlockIndex(defaultShader.shader.id, "u_vertexUV");
-	glShaderStorageBlockBinding(defaultShader.shader.id, defaultShader.u_vertexUV, 2);
+	if (defaultShader.u_vertexUV != GL_INVALID_INDEX) {
+		glShaderStorageBlockBinding(defaultShader.shader.id, defaultShader.u_vertexUV, 2);
+		CHECK_GL_ERROR("bind u_vertexUV storage block");
+		std::cout << "u_vertexUV storage block bound successfully\n";
+	} else {
+		std::cout << "WARNING: u_vertexUV storage block not found in shader!\n";
+	}
 
 	defaultShader.u_textureSamplerers = getStorageBlockIndex(defaultShader.shader.id, "u_textureSamplerers");
-	glShaderStorageBlockBinding(defaultShader.shader.id, defaultShader.u_textureSamplerers, 3);
+	if (defaultShader.u_textureSamplerers != GL_INVALID_INDEX) {
+		glShaderStorageBlockBinding(defaultShader.shader.id, defaultShader.u_textureSamplerers, 3);
+		CHECK_GL_ERROR("bind u_textureSamplerers storage block");
+		std::cout << "u_textureSamplerers storage block bound successfully\n";
+	} else {
+		std::cout << "CRITICAL WARNING: u_textureSamplerers storage block not found! This may cause rendering issues!\n";
+	}
 
 	defaultShader.u_lights = getStorageBlockIndex(defaultShader.shader.id, "u_lights");
-	glShaderStorageBlockBinding(defaultShader.shader.id, defaultShader.u_lights, 4);
+	if (defaultShader.u_lights != GL_INVALID_INDEX) {
+		glShaderStorageBlockBinding(defaultShader.shader.id, defaultShader.u_lights, 4);
+		CHECK_GL_ERROR("bind u_lights storage block");
+		std::cout << "u_lights storage block bound successfully\n";
+	} else {
+		std::cout << "WARNING: u_lights storage block not found in shader!\n";
+	}
 
 
 
 	filterBloomDataShader.shader.clear();
-	filterBloomDataShader.shader.loadShaderProgramFromFile(RESOURCES_PATH "shaders/postProcess/drawQuads.vert",
-		RESOURCES_PATH "shaders/postProcess/filterBloomData.frag");
+	filterBloomDataShader.shader.loadShaderProgramFromFile(RESOURCES_PATH "shaders/postprocess/drawQuads.vert",
+		RESOURCES_PATH "shaders/postprocess/filterBloomData.frag");
 	filterBloomDataShader.shader.bind();
 	GET_UNIFORM2(filterBloomDataShader, u_exposure);
 	GET_UNIFORM2(filterBloomDataShader, u_tresshold);
@@ -2309,8 +2363,8 @@ void Renderer::reloadShaders()
 
 
 	applyBloomDataShader.shader.clear();
-	applyBloomDataShader.shader.loadShaderProgramFromFile(RESOURCES_PATH "shaders/postProcess/drawQuads.vert",
-		RESOURCES_PATH "shaders/postProcess/applyBloomData.frag");
+	applyBloomDataShader.shader.loadShaderProgramFromFile(RESOURCES_PATH "shaders/postprocess/drawQuads.vert",
+		RESOURCES_PATH "shaders/postprocess/applyBloomData.frag");
 	applyBloomDataShader.shader.bind();
 	GET_UNIFORM2(applyBloomDataShader, u_waterDropsPower);
 	GET_UNIFORM2(applyBloomDataShader, u_hitIntensity);
@@ -2319,22 +2373,22 @@ void Renderer::reloadShaders()
 
 
 	filterDownShader.shader.clear();
-	filterDownShader.shader.loadShaderProgramFromFile(RESOURCES_PATH "shaders/postProcess/drawQuads.vert",
-		RESOURCES_PATH "shaders/postProcess/filterDown.frag");
+	filterDownShader.shader.loadShaderProgramFromFile(RESOURCES_PATH "shaders/postprocess/drawQuads.vert",
+		RESOURCES_PATH "shaders/postprocess/filterDown.frag");
 	GET_UNIFORM2(filterDownShader, u_texture);
 	GET_UNIFORM2(filterDownShader, u_mip);
 
 
 	addMipsShader.shader.clear();
-	addMipsShader.shader.loadShaderProgramFromFile(RESOURCES_PATH "shaders/postProcess/drawQuads.vert",
-		RESOURCES_PATH "shaders/postProcess/addMipsShader.frag");
+	addMipsShader.shader.loadShaderProgramFromFile(RESOURCES_PATH "shaders/postprocess/drawQuads.vert",
+		RESOURCES_PATH "shaders/postprocess/addMipsShader.frag");
 	GET_UNIFORM2(addMipsShader, u_texture);
 	GET_UNIFORM2(addMipsShader, u_mip);
 
 
 	gausianBLurShader.shader.clear();
-	gausianBLurShader.shader.loadShaderProgramFromFile(RESOURCES_PATH "shaders/postProcess/drawQuads.vert",
-		RESOURCES_PATH "shaders/postProcess/gausianBlur.frag");
+	gausianBLurShader.shader.loadShaderProgramFromFile(RESOURCES_PATH "shaders/postprocess/drawQuads.vert",
+		RESOURCES_PATH "shaders/postprocess/gausianBlur.frag");
 	GET_UNIFORM2(gausianBLurShader, u_horizontal);
 	GET_UNIFORM2(gausianBLurShader, u_mip);
 	GET_UNIFORM2(gausianBLurShader, u_texel);
@@ -2358,8 +2412,8 @@ void Renderer::reloadShaders()
 
 	{
 		fxaaShader.shader.clear();
-		fxaaShader.shader.loadShaderProgramFromFile(RESOURCES_PATH "shaders/postProcess/drawQuads.vert",
-			RESOURCES_PATH "shaders/postProcess/fxaa.frag");
+		fxaaShader.shader.loadShaderProgramFromFile(RESOURCES_PATH "shaders/postprocess/drawQuads.vert",
+			RESOURCES_PATH "shaders/postprocess/fxaa.frag");
 
 		GET_UNIFORM2(fxaaShader, u_texture);
 
@@ -2398,8 +2452,8 @@ void Renderer::reloadShaders()
 	{
 		ssrShader.shader.clear();
 
-		ssrShader.shader.loadShaderProgramFromFile(RESOURCES_PATH "shaders/postProcess/drawQuads.vert",
-			RESOURCES_PATH "shaders/postProcess/ssr.frag");
+		ssrShader.shader.loadShaderProgramFromFile(RESOURCES_PATH "shaders/postprocess/drawQuads.vert",
+			RESOURCES_PATH "shaders/postprocess/ssr.frag");
 		ssrShader.shader.bind();
 
 		GET_UNIFORM2(ssrShader, u_color);
@@ -2517,8 +2571,8 @@ void Renderer::reloadShaders()
 
 	hbaoShader.shader.clear();
 	hbaoShader.shader.loadShaderProgramFromFile(
-		RESOURCES_PATH "shaders/postProcess/drawQuads.vert",
-		RESOURCES_PATH "shaders/postProcess/hbao.frag");
+		RESOURCES_PATH "shaders/postprocess/drawQuads.vert",
+		RESOURCES_PATH "shaders/postprocess/hbao.frag");
 
 	GET_UNIFORM2(hbaoShader, u_gPosition);
 	GET_UNIFORM2(hbaoShader, u_gNormal);
@@ -2528,23 +2582,23 @@ void Renderer::reloadShaders()
 
 	radialBlurShader.shader.clear();
 	radialBlurShader.shader.loadShaderProgramFromFile(
-		RESOURCES_PATH "shaders/postProcess/drawQuads.vert",
-		RESOURCES_PATH "shaders/postProcess/radialBlur.frag");
+		RESOURCES_PATH "shaders/postprocess/drawQuads.vert",
+		RESOURCES_PATH "shaders/postprocess/radialBlur.frag");
 	GET_UNIFORM2(radialBlurShader, u_texture);
 	GET_UNIFORM2(radialBlurShader, u_center);
 
 
 	maskDepthShader.shader.clear();
 	maskDepthShader.shader.loadShaderProgramFromFile(
-		RESOURCES_PATH "shaders/postProcess/drawQuads.vert",
-		RESOURCES_PATH "shaders/postProcess/maskDepth.frag");
+		RESOURCES_PATH "shaders/postprocess/drawQuads.vert",
+		RESOURCES_PATH "shaders/postprocess/maskDepth.frag");
 	GET_UNIFORM2(maskDepthShader, u_depthTexture);
 
 
 	applyHBAOShader.shader.clear();
 	applyHBAOShader.shader.loadShaderProgramFromFile(
-		RESOURCES_PATH "shaders/postProcess/drawQuads.vert",
-		RESOURCES_PATH "shaders/postProcess/applyHBAO.frag");
+		RESOURCES_PATH "shaders/postprocess/drawQuads.vert",
+		RESOURCES_PATH "shaders/postprocess/applyHBAO.frag");
 	GET_UNIFORM2(applyHBAOShader, u_hbao);
 	GET_UNIFORM2(applyHBAOShader, u_currentViewSpace);
 	GET_UNIFORM2(applyHBAOShader, u_viewDistance);
@@ -2553,8 +2607,8 @@ void Renderer::reloadShaders()
 
 	warpShader.shader.clear();
 	warpShader.shader.loadShaderProgramFromFile(
-		RESOURCES_PATH "shaders/postProcess/drawQuads.vert",
-		RESOURCES_PATH "shaders/postProcess/warp.frag");
+		RESOURCES_PATH "shaders/postprocess/drawQuads.vert",
+		RESOURCES_PATH "shaders/postprocess/warp.frag");
 	GET_UNIFORM2(warpShader, u_color);
 	GET_UNIFORM2(warpShader, u_time);
 	GET_UNIFORM2(warpShader, u_underwaterColor);
@@ -2563,8 +2617,8 @@ void Renderer::reloadShaders()
 
 	applyToneMapper.shader.clear();
 	applyToneMapper.shader.loadShaderProgramFromFile(
-		RESOURCES_PATH "shaders/postProcess/drawQuads.vert",
-		RESOURCES_PATH "shaders/postProcess/toneMap.frag");
+		RESOURCES_PATH "shaders/postprocess/drawQuads.vert",
+		RESOURCES_PATH "shaders/postprocess/toneMap.frag");
 	GET_UNIFORM2(applyToneMapper, u_color);
 	GET_UNIFORM2(applyToneMapper, u_tonemapper);
 	GET_UNIFORM2(applyToneMapper, u_exposure);
@@ -2596,16 +2650,26 @@ struct DrawElementsIndirectCommand
 
 
 void Renderer::renderFromBakedData(SunShadow &sunShadow, ChunkSystem &chunkSystem, Camera &c,
-	ProgramData &programData, BlocksLoader &blocksLoader, ClientEntityManager &entityManager, 
-	ModelsManager &modelsManager, 
+	ProgramData &programData, BlocksLoader &blocksLoader, ClientEntityManager &entityManager,
+	ModelsManager &modelsManager,
 	AdaptiveExposure &adaptiveExposure,
 	bool showLightLevels, glm::dvec3 pointPos, bool underWater, int screenX, int screenY,
-	float deltaTime, float dayTime, 
+	float deltaTime, float dayTime,
 	GLuint64 currentSkinBindlessTexture, bool &playerClicked, float playerRunning,
 	BoneTransform &playerHand, int currentHeldItemIndex, float waterDropsStrength,
 	bool showHand, std::unordered_map<std::uint64_t, PlayerConnectionData> &playersConnectionData
 	)
 {
+	std::cout << "\n=== STARTING RENDER FRAME ===\n";
+
+	// Critical validation: Check if main shader is valid
+	if (defaultShader.shader.id == 0) {
+		std::cout << "RENDER ERROR: defaultShader has invalid ID (0) - cannot render! Returning early.\n";
+		return;
+	}
+
+	// Clear any existing OpenGL errors
+	checkGLErrorRenderer("beginning of renderFromBakedData");
 
 	auto &shadingSettings = getShadingSettings();
 
